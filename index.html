@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Bikini Bottom — Procedural</title>
+<style>
+  :root{
+    --ink:#0b2233; --foam:#eaf7ff; --sun:#ffd447; --coral:#ff6b6b; --kelp:#4bd07a;
+    --panel:rgba(6,32,48,.74); --panel-edge:rgba(120,230,255,.28);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#04121d;color:var(--foam);
+    font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  #gl{position:fixed;inset:0;display:block;width:100%;height:100%;cursor:crosshair}
+
+  /* ---------- loading ---------- */
+  #boot{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;
+    justify-content:center;gap:18px;
+    background:radial-gradient(120% 90% at 50% 25%,#2aa2c9 0%,#0c4c6a 40%,#052436 70%,#03121c 100%);
+    transition:opacity .8s ease, visibility .8s}
+  #boot.gone{opacity:0;visibility:hidden}
+  #boot h1{margin:0;font-size:clamp(28px,6vw,62px);letter-spacing:.03em;text-transform:uppercase;
+    color:#fff;text-shadow:0 5px 0 #0a3a55,0 8px 22px rgba(0,0,0,.55);font-weight:900;font-style:italic}
+  #boot .sub{opacity:.85;font-size:14px;letter-spacing:.32em;text-transform:uppercase}
+  #bar{width:min(460px,72vw);height:14px;border-radius:99px;background:rgba(0,0,0,.35);
+    border:2px solid rgba(255,255,255,.35);overflow:hidden;box-shadow:0 6px 20px rgba(0,0,0,.4) inset}
+  #bar i{display:block;height:100%;width:0%;border-radius:99px;
+    background:linear-gradient(90deg,#ffd447,#7ef2a5,#5fd0ff);transition:width .25s ease}
+  #btask{font-size:12px;letter-spacing:.18em;text-transform:uppercase;opacity:.75;height:14px}
+  .bub{position:absolute;border-radius:50%;border:2px solid rgba(255,255,255,.5);
+    background:radial-gradient(circle at 34% 30%,rgba(255,255,255,.85),rgba(255,255,255,.06) 55%);
+    animation:rise linear infinite;pointer-events:none}
+  @keyframes rise{from{transform:translateY(110vh) scale(.6);opacity:0}
+    10%{opacity:.9} to{transform:translateY(-20vh) scale(1.15);opacity:0}}
+
+  /* ---------- hud ---------- */
+  #hud{position:fixed;inset:0;pointer-events:none;z-index:20;opacity:0;transition:opacity .6s .3s}
+  #hud.on{opacity:1}
+  .panel{position:absolute;pointer-events:auto;background:var(--panel);backdrop-filter:blur(10px);
+    border:1px solid var(--panel-edge);border-radius:14px;padding:11px 13px;
+    box-shadow:0 10px 34px rgba(0,0,0,.45)}
+  #tl{top:12px;left:12px;width:252px;max-height:calc(100vh - 24px);overflow-y:auto;overscroll-behavior:contain}
+  #tl::-webkit-scrollbar,#tr::-webkit-scrollbar,#lmlist::-webkit-scrollbar{width:7px}
+  #tl::-webkit-scrollbar-thumb,#tr::-webkit-scrollbar-thumb,#lmlist::-webkit-scrollbar-thumb{
+    background:rgba(120,230,255,.28);border-radius:8px}
+  #tl.min>*:not(.hdr){display:none}
+  .hdr{display:flex;align-items:center;gap:8px}
+  .hdr .title{flex:1}
+  #fold{padding:2px 8px;font-size:13px;line-height:1;min-width:26px}
+  #tl .title{font-weight:900;font-style:italic;letter-spacing:.04em;font-size:18px;text-transform:uppercase;
+    color:#fff;text-shadow:0 3px 0 #0a3a55}
+  #tl .seed{font-size:10.5px;opacity:.7;letter-spacing:.06em;margin-top:3px;line-height:1.45;white-space:pre-line}
+  .row{display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap}
+  input[type=text]{flex:1;min-width:80px;background:rgba(0,0,0,.35);border:1px solid var(--panel-edge);
+    color:var(--foam);border-radius:8px;padding:5px 8px;font:inherit;font-size:12px}
+  button{background:linear-gradient(180deg,#1a6f96,#0e4b68);border:1px solid var(--panel-edge);
+    color:#eaf7ff;border-radius:9px;padding:6px 10px;font:inherit;font-size:12px;font-weight:700;
+    cursor:pointer;letter-spacing:.03em;transition:.15s}
+  button:hover{background:linear-gradient(180deg,#2a90bd,#12628a);transform:translateY(-1px)}
+  button.on{background:linear-gradient(180deg,#ffd447,#e0a814);color:#3a2600;border-color:#ffe89a}
+  button.sm{padding:4px 8px;font-size:11px}
+  details{margin-top:9px;border-top:1px solid rgba(120,230,255,.16);padding-top:7px}
+  details>summary{cursor:pointer;font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;
+    opacity:.72;list-style:none;user-select:none;padding:2px 0}
+  details>summary::-webkit-details-marker{display:none}
+  details>summary::before{content:"▸ ";opacity:.6}
+  details[open]>summary::before{content:"▾ "}
+  details[open]>summary{opacity:.95;color:var(--sun)}
+  .sld{display:flex;align-items:center;gap:7px;margin:6px 0;font-size:11px}
+  .sld span{opacity:.72;width:66px;text-transform:uppercase;font-size:9.5px;letter-spacing:.06em;flex:none}
+  .sld b{font-weight:700;width:34px;text-align:right;font-variant-numeric:tabular-nums;opacity:.9;font-size:10px}
+  input[type=range]{flex:1;accent-color:#ffd447;height:3px;min-width:0}
+  .seg{display:flex;gap:4px;margin:6px 0}
+  .seg button{flex:1;padding:5px 2px;font-size:10.5px}
+  .chk{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
+  .chk button{padding:4px 8px;font-size:10.5px}
+  #tr{top:12px;right:12px;width:206px;max-height:52vh;display:flex;flex-direction:column}
+  #tr h3{margin:0 0 6px;font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;opacity:.6;flex:none}
+  #lmlist{overflow-y:auto;overscroll-behavior:contain;min-height:0}
+  .lm{display:block;width:100%;text-align:left;margin:2px 0;padding:4px 8px;font-size:11px;
+    background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.09);font-weight:600;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .lm:hover{background:rgba(120,230,255,.2)}
+  #bl{left:12px;bottom:12px;font-size:11px;line-height:1.7;opacity:.92;display:none;max-width:min(420px,60vw)}
+  kbd{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.24);border-bottom-width:2px;
+    border-radius:5px;padding:1px 5px;font:inherit;font-size:10px;font-weight:700}
+  #br{right:12px;bottom:12px;font-size:11px;text-align:right;letter-spacing:.06em;opacity:.85;
+    font-variant-numeric:tabular-nums;white-space:nowrap;padding:7px 11px}
+  #br b{color:var(--sun);font-weight:700}
+  #place{position:absolute;left:50%;bottom:60px;transform:translateX(-50%);pointer-events:none;
+    font-size:24px;font-weight:900;font-style:italic;letter-spacing:.05em;text-transform:uppercase;
+    color:#fff;text-shadow:0 4px 0 #0a3a55,0 8px 24px rgba(0,0,0,.6);opacity:0;transition:opacity .5s;
+    text-align:center;white-space:nowrap}
+  #place small{display:block;font-size:12px;font-style:normal;font-weight:600;letter-spacing:.2em;opacity:.8}
+  #place.on{opacity:1}
+  #cross{position:absolute;left:50%;top:50%;width:5px;height:5px;margin:-2.5px 0 0 -2.5px;border-radius:50%;
+    background:rgba(255,255,255,.75);box-shadow:0 0 8px rgba(0,0,0,.6);opacity:0;transition:.3s}
+  #cross.on{opacity:.8}
+  #err{position:fixed;left:12px;bottom:12px;z-index:99;max-width:70vw;background:#5a1020;color:#ffd9e0;
+    border:1px solid #ff6b8a;border-radius:10px;padding:10px 13px;font:12px/1.5 ui-monospace,Consolas,monospace;
+    white-space:pre-wrap;display:none}
+  @media (max-width:900px){#tr{display:none}}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="boot">
+  <h1>Bikini&nbsp;Bottom</h1>
+  <div class="sub">Procedural Generation</div>
+  <div id="bar"><i></i></div>
+  <div id="btask">warming up the grill…</div>
+</div>
+
+<div id="hud">
+  <div id="cross"></div>
+  <div id="place"></div>
+
+  <div class="panel" id="tl">
+    <div class="hdr">
+      <div class="title">Bikini Bottom</div>
+      <button id="fold" title="collapse panel">▾</button>
+    </div>
+    <div class="seed">SEED <b id="seedlbl">—</b><br><span id="stats">—</span></div>
+    <div class="row">
+      <input type="text" id="seedin" placeholder="seed" spellcheck="false">
+      <button id="rand" title="random seed">🎲</button>
+    </div>
+    <div class="row"><button id="regen" style="flex:1">Rebuild world</button></div>
+
+    <details>
+      <summary>Camera</summary>
+      <div class="seg">
+        <button id="mTour" class="on">Tour</button>
+        <button id="mFly">Free fly</button>
+        <button id="mOrbit">Orbit</button>
+      </div>
+      <div class="sld"><span>FOV</span><input type="range" id="sFov" min="45" max="100" step="1" value="58"><b id="vFov">58</b></div>
+      <div class="sld"><span>Look speed</span><input type="range" id="sSens" min="0.2" max="3" step="0.05" value="1"><b id="vSens">1.0</b></div>
+      <div class="sld"><span>Fly speed</span><input type="range" id="sFly" min="5" max="220" step="1" value="34"><b id="vFly">34</b></div>
+      <div class="chk">
+        <button id="bInvY">Invert Y: off</button>
+        <button id="bInvX">Invert X: off</button>
+      </div>
+    </details>
+
+    <details>
+      <summary>World</summary>
+      <div class="seg">
+        <button data-size="0">Small</button>
+        <button data-size="1" class="on">Medium</button>
+        <button data-size="2">Large</button>
+      </div>
+      <div class="sld"><span>Buildings</span><input type="range" id="sBld" min="0.2" max="2" step="0.05" value="1"><b id="vBld">1.0</b></div>
+      <div class="sld"><span>Kelp</span><input type="range" id="sKelp" min="0" max="2.5" step="0.05" value="1"><b id="vKelp">1.0</b></div>
+      <div class="sld"><span>Coral</span><input type="range" id="sCoral" min="0" max="2.5" step="0.05" value="1"><b id="vCoral">1.0</b></div>
+      <div class="sld"><span>Boats</span><input type="range" id="sCars" min="0" max="3" step="0.05" value="1"><b id="vCars">1.0</b></div>
+      <div class="sld"><span>People</span><input type="range" id="sFolk" min="0" max="3" step="0.05" value="1"><b id="vFolk">1.0</b></div>
+      <div class="sld"><span>Fish</span><input type="range" id="sFish" min="0" max="3" step="0.05" value="1"><b id="vFish">1.0</b></div>
+      <div class="sld"><span>Jellyfish</span><input type="range" id="sJelly" min="0" max="3" step="0.05" value="1"><b id="vJelly">1.0</b></div>
+      <div class="sld"><span>Bubbles</span><input type="range" id="sBub" min="0" max="3" step="0.05" value="1"><b id="vBub">1.0</b></div>
+      <div class="seed" style="margin-top:6px;opacity:.6">Density changes apply on rebuild.</div>
+    </details>
+
+    <details>
+      <summary>Graphics</summary>
+      <div class="seg">
+        <button data-q="0">Low</button>
+        <button data-q="1">Medium</button>
+        <button data-q="2" class="on">High</button>
+        <button data-q="3">Ultra</button>
+      </div>
+      <div class="sld"><span>Resolution</span><input type="range" id="sRes" min="0.5" max="2" step="0.05" value="1.35"><b id="vRes">1.35</b></div>
+      <div class="sld"><span>Ink</span><input type="range" id="sInk" min="0" max="2.5" step="0.01" value="1"><b id="vInk">1.0</b></div>
+      <div class="sld"><span>Bloom</span><input type="range" id="sBloom" min="0" max="2" step="0.01" value="1"><b id="vBloom">1.0</b></div>
+      <div class="sld"><span>Sun rays</span><input type="range" id="sGod" min="0" max="2.5" step="0.01" value="1"><b id="vGod">1.0</b></div>
+      <div class="sld"><span>Caustics</span><input type="range" id="sCaus" min="0" max="2.5" step="0.01" value="1"><b id="vCaus">1.0</b></div>
+      <div class="sld"><span>Saturation</span><input type="range" id="sSat" min="0.4" max="2" step="0.01" value="1.2"><b id="vSat">1.20</b></div>
+      <div class="chk">
+        <button id="bShadow" class="on">Shadows</button>
+        <button id="bMotes" class="on">Motes</button>
+        <button id="bAnim" class="on">Motion</button>
+      </div>
+    </details>
+
+    <details>
+      <summary>Time &amp; water</summary>
+      <div class="sld"><span>Time</span><input type="range" id="sTime" min="0" max="1" step="0.001" value="0.36"><b id="vTime">0.36</b></div>
+      <div class="sld"><span>Murk</span><input type="range" id="sFog" min="0" max="2.5" step="0.01" value="1"><b id="vFog">1.0</b></div>
+      <div class="chk"><button id="bDay" class="sm">Cycle: off</button></div>
+    </details>
+
+    <div class="row">
+      <button id="bShot" style="flex:1">📷 Save PNG</button>
+      <button id="bHelp" class="sm">?</button>
+    </div>
+  </div>
+
+  <div class="panel" id="tr">
+    <h3>Places</h3>
+    <div id="lmlist"></div>
+  </div>
+
+  <div class="panel" id="bl">
+    <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move — pressing any of them takes over from the tour<br>
+    <kbd>Q</kbd><kbd>E</kbd> down/up · <kbd>Shift</kbd> boost · <kbd>Ctrl</kbd> crawl · <kbd>scroll</kbd> speed<br>
+    <kbd>Click</kbd> look around · <kbd>Esc</kbd> release · <kbd>F</kbd> fly · <kbd>T</kbd> tour · <kbd>O</kbd> orbit<br>
+    <kbd>H</kbd> hide UI · <kbd>P</kbd> screenshot · <kbd>1</kbd>–<kbd>9</kbd> jump to a place
+  </div>
+
+  <div class="panel" id="br"><span id="fps">—</span></div>
+</div>
+
+<div id="err"></div>
+
+<script>
+  (function(){
+    const b=document.getElementById('boot');
+    for(let i=0;i<26;i++){
+      const d=document.createElement('div');d.className='bub';
+      const s=6+Math.random()*34;
+      d.style.cssText=`width:${s}px;height:${s}px;left:${Math.random()*100}%;
+        animation-duration:${6+Math.random()*9}s;animation-delay:${-Math.random()*12}s`;
+      b.appendChild(d);
+    }
+  })();
+  window.addEventListener('error',e=>{
+    const el=document.getElementById('err');
+    el.style.display='block';
+    el.textContent=(el.textContent?el.textContent+'\n':'')+'✖ '+(e.message||e)+
+      (e.filename?`\n   ${e.filename.split('/').pop()}:${e.lineno}`:'');
+  });
+  window.addEventListener('unhandledrejection',e=>{
+    const el=document.getElementById('err');
+    el.style.display='block';
+    el.textContent+='✖ '+(e.reason&&e.reason.message||e.reason)+'\n';
+  });
+</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
