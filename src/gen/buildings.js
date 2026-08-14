@@ -876,10 +876,10 @@ function shopFront(b, p, rng, signMaker) {
     // part of this archetype that broke that: the 1.1 m landing hung at
     // -d/2 - 0.55, so its outer edge measured 1.10 m past the boundary.  The
     // landing is pulled in to -d/2 - 0.20, which beds 0.35 m of it into the
-    // wall and puts the outer edge at exactly -d/2 - 0.75.
-    // Its railing then had to move with it — and it was on the wrong edge
-    // anyway: at +0.5 from the landing centre it stood at -d/2 - 0.05, i.e.
-    // flat against the back wall with the whole balcony outboard of it.
+    // wall and puts the outer edge at exactly -d/2 - 0.75.  Its railing then
+    // had to move with it — and it was on the wrong edge anyway: at +0.5 from
+    // the landing centre it stood at -d/2 - 0.05, i.e. flat against the back
+    // wall with the whole balcony outboard of it.
     for (let r = 0; r < rows; r++) {
       const y = 4.3 + r * 3.2;
       if (y > h - 1.0) break;
@@ -931,19 +931,19 @@ function hullHouse(b, p, rng) {
   //
   // ALWAYS along the road, though — not along whichever side of the plot is
   // longer.  makePlots draws width on [12,24] and depth on [12,21], so the plot
-  // is the deeper way round about a third of the time (measured: 64 of the 190
-  // hulls four seeds actually build, 33.7 %), and on those two the two rules
-  // differ.  Measured over those same 190 plots: turning the hull to the plot's
-  // long axis buys 8 % of footprint (215.5 -> 232.8 m2 mean) and costs 0.91 m
-  // of street frontage (17.21 -> 16.30 m mean) — but it also swings the door
-  // and the three portholes onto the hull's tightly-curved END.  A 2.3 m flat
-  // door leaf on a horizontal section with semi-axes F/2 across the frontage
-  // and D/2 into the plot stands off by (D/2)(1.15)^2 / (2(F/2)^2), which
-  // measures 56.2 mm mean and 79 mm worst on the broadside and 85.3 mm mean,
-  // 209 mm worst on the end: 2.6x the gap, on the one elevation the street
-  // sees.  Neither rule overruns the plot (0 of 190 either way), so the tie is
-  // broken on the frontage and the door, and the spare depth stays a back
-  // garden — which is what every round archetype in this file leaves anyway.
+  // is the deeper way round on exactly 3/8 of them (measured: 65 of the 165
+  // hulls four seeds actually build, 39.4 %), and on those the two rules
+  // differ.  Both were built as real geometry on those same 165 plots — the
+  // same lathe, the same 22 segments — and measured: turning the hull to the
+  // plot's long axis buys 9.7 % of footprint (166.7 -> 182.8 m2 of waterline
+  // plan) and costs 1.07 m of street frontage (17.10 -> 16.03 m), but it swings
+  // the door and the three portholes onto the hull's tightly-curved END.  The
+  // door is a flat 2.3 m leaf, and its back face then stands 0.979 m off the
+  // planking at worst against 0.610 m on the broadside — 0.414 against 0.297 m
+  // averaged over the 165 — on the one elevation the street sees.  Neither rule
+  // overruns the plot (0.000 m either way, in x and in z), so the tie is broken
+  // on the frontage and the door, and the spare depth stays a back garden —
+  // which is what every round archetype in this file leaves anyway.
   const h = rng.range(8, 12);
   const len = Math.min(p.w, 19);                 // along the road
   const w = Math.min(p.d, len * 0.72);           // beam
@@ -985,9 +985,11 @@ function hullHouse(b, p, rng) {
   // The beam-to-length stretch has to be on the matrix before the ring, which
   // looks like it rules the helper out, since ringFlat applies its own rotX
   // AFTER whatever is on the matrix.  It does not: a scale along X commutes
-  // exactly with a rotation about X, so `scale · ringFlat` and
-  // `rotX · scale · torus` are the same matrix.  Measured on this strake, 161
-  // vertices: worst position delta 0.000e+0, worst normal delta 0.000e+0.
+  // exactly with a rotation about X, so `scale · ringFlat` and `rotX · scale ·
+  // torus` are the same matrix.  Measured on this strake at three beam ratios,
+  // 161 vertices each: worst position delta 0.000e+0, worst normal delta
+  // 0.000e+0 — and the comparator does see a difference when there is one, 2.795
+  // m with the scale put on Z instead, where the two genuinely do not commute.
   for (let i = 1; i <= 3; i++) {
     const y = (i / 4) * h;
     b.push(); b.translate(0, y, 0); b.scale(len / w, 1, 1);
@@ -997,18 +999,20 @@ function hullHouse(b, p, rng) {
   // Door, in the side of the hull — which is the elevation facing the street —
   // on the surface at its own mid-height.  The widest-radius rule the portholes
   // below obey does not pay for its own cost here, so it is deliberately not
-  // applied.  Measured against the real 22-sided lathe (not the analytic
-  // ellipse) over the whole 12..24 x 12..21 range at h = 8..12, sampling the
-  // WHOLE leaf — the slab AND the arched head, which is the top 1.15 m of the
-  // same door and is where this actually binds: -0.40 … +1.05 m, the +1.05 at
-  // the crown of the arch on the shortest hull (h = 8) at the widest beam.
-  // Sampling the rectangular slab alone measures -0.06 … +0.52 and hides the
-  // head entirely; an earlier note here quoted that half-figure for the leaf.
-  // Anchoring at C(0) instead is worse on the proud side, not better — -0.21 …
-  // +1.35 over the same sweep, because it pushes the crown a further 0.30 m off
-  // a wall that leans 30 deg — so the anchor stays at C(dh/2).  The head does
-  // stand a metre clear of the hull though: if that reads, the fix is to seat
-  // the arch on its own top radius, not to move the whole leaf.
+  // applied.  Measured on the leaf's FRONT face against the real 22-sided lathe
+  // (not the analytic ellipse), sampling the whole outline — the slab AND the
+  // arched head, which is the top 1.15 m of the same door and is where this
+  // actually binds — over the whole 12..24 x 12..21 range at h = 8..12:
+  // -0.15 … +1.06 m, the +1.06 at the crown of the arch on the shortest hull
+  // (h = 8) at the widest beam it can have, a 19 x 14 plot.  The rectangular
+  // slab alone measures -0.15 … +0.52 and hides the head entirely; the buried
+  // end is necessarily the same for both, since it is the leaf's own bottom
+  // edge and the head only adds points higher up a wall that has already fallen
+  // away.  Anchoring at C(0) instead is worse on the proud side, not better —
+  // +0.14 … +1.36 over the same sweep, because it pushes the crown a further
+  // 0.30 m off a wall that leans 30 deg — so the anchor stays at C(dh/2).  The
+  // head does stand a metre clear of the hull though: if that reads, the fix is
+  // to seat the arch on its own top radius, not to move the whole leaf.
   const dh = 3.6, cD = C(dh * 0.5);
   b.push(); b.translate(0, 0, cD * 0.99); doorArch(b, 2.3, dh, 0x3a2a1c); b.pop();
   // Portholes.  The hull is a dome, so its surface leans back as it rises and a
@@ -1438,14 +1442,34 @@ function boxHouse(b, p, rng) {
   gableRoof(b, w, d, rng.range(2.6, 4.0), roofC, trim, rng.bool() ? 'x' : 'z');
   b.pop();
 
-  // front door with a small porch canopy
-  const fz = d / 2 + 0.05;
+  // Front door with a small porch canopy.  The canopy and its two posts are the
+  // only parts of this archetype that reach past the plot's own front line, and
+  // on three of the four road kinds that is nothing: makePlots sets setback =
+  // k.w + k.walk + 1.2, so the line stands 1.2 m back from a pavement 2.3 to
+  // 3.6 m wide.  ROAD_KIND.track has walk = 0, so there the 1.2 m verge is the
+  // whole clearance — and measured over the full 12..24 x 12..21 range the
+  // canopy reached +1.371 m past the line and the posts +1.280, i.e. 0.17 m of
+  // canopy hanging over a track's carriageway at 4.8 m.  Both are pulled to
+  // 0.75 of their projection on a track (measured after: +1.051 and +1.005),
+  // which is the same call shopFront's awning already makes and leaves every
+  // archetype in the file inside the verge on every road kind.
+  const fz = d / 2 + 0.05, po = p.road === 'track' ? 0.75 : 1.0;
   b.push(); b.translate(-w * 0.20, 0.7, fz); doorArch(b, 2.3, 3.7, doorC); b.pop();
-  b.push(); b.translate(-w * 0.20, 0.7 + 4.1, fz + 0.55); b.rotX(-0.42);
-  b.box(3.4, 0.2, 1.6, roofC, { p: 9, s: 1.6, g: 0.2, d: 0.9 }); b.pop();
+  b.push(); b.translate(-w * 0.20, 0.7 + 4.1, fz + 0.55 * po); b.rotX(-0.42);
+  b.box(3.4, 0.2, 1.6 * po, roofC, { p: 9, s: 1.6, g: 0.2, d: 0.9 }); b.pop();
   for (const s of [-1, 1]) {
-    b.push(); b.translate(-w * 0.20 + s * 1.5, 0.7 + 2.0, fz + 1.1);
-    b.cyl(0.11, 0.13, 4.0, 7, trim, { p: 2, s: 3, g: 0.15, d: 0.7 }); b.pop();
+    // The posts have to reach the canopy they appear to carry.  A 4.0 m post
+    // centred at 0.7 + 2.0 tops out at base + 4.700, while the canopy underside
+    // at the post's own z sits at base + 4.936 (or 4.875 with the track's 0.75
+    // projection) once rotX(-0.42) has tipped it — so each post ended 12 to 18 cm
+    // short and showed a slot of daylight, on every boxHouse in town.  The
+    // window is narrow at the other end too: the canopy is only 0.2 thick, so
+    // its upper face at that z is base + 5.096, and a post reaching 5.200 pokes
+    // out through the roof of the porch instead.  4.3 m centred at 0.7 + 2.15
+    // tops out at base + 5.000 — 0.087 m into the canopy at full projection,
+    // 0.138 at the track's 0.75, and 0.096 clear of punching through.
+    b.push(); b.translate(-w * 0.20 + s * 1.5, 0.7 + 2.15, fz + 1.1 * po);
+    b.cyl(0.11, 0.13, 4.3, 7, trim, { p: 2, s: 3, g: 0.15, d: 0.7 }); b.pop();
   }
 
   // windows

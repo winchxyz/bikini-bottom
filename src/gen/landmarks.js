@@ -1378,9 +1378,16 @@ function gloveWorld(b, world, rng, ctx) {
     const a = (i / 16) * TAU;
     b.push(); b.translate(0, 23.5, 0); b.rotZ(a); b.translate(0, R / 2, 0);
     b.cyl(0.14, 0.14, R, 6, 0xf1e2bd, { p: 5, s: 2, g: 0.5, d: 0.85 }); b.pop();
-    // gondolas shaped like little gloves
+    // gondolas shaped like little gloves, on a hanger that reaches the wheel.
+    // The car hangs 1.9 m under the rim point and is a capsule 1.15 m in
+    // radius, so its crown stops 0.30 m short of the spoke end it hangs from —
+    // and the two rims are offset to z = +-1.4, where the capsule is already
+    // too narrow to reach them.  Measured: 3 of the 16 cars were a component of
+    // their own, 0.200…0.300 m clear of the whole wheel.
     b.push();
     b.translate(Math.sin(a) * R, 23.5 + Math.cos(a) * R, 0);
+    b.push(); b.translate(0, -0.875, 0);
+    b.cyl(0.10, 0.10, 2.05, 6, 0xf1e2bd, { p: 5, s: 2, g: 0.5, d: 0.85 }); b.pop();
     b.translate(0, -1.9, 0);
     b.mesh(Prim.capsule(1.15, 0.9, 5, 12), [0xe8483c, 0x2f8fd0, 0xffd447, 0x7ef2a5][i % 4],
       { p: 0, s: 1, g: 0.3, d: 0.5 });
@@ -1399,13 +1406,23 @@ function gloveWorld(b, world, rng, ctx) {
       6 + Math.sin(a * 4) * 6.5 + Math.sin(a * 2 + 1) * 4.5 + 6,
       Math.sin(a) * rad * 0.72 + 14));
   }
+  // A rail's offset is taken at each NODE, from the mean of the two segments
+  // meeting there, so consecutive rail beams share their end points exactly.
+  // Per-segment offsets do not: the normal swings by up to 0.1 m from one
+  // segment to the next round this lobed loop, and the two 0.38 m cylinders
+  // then met corner to corner instead of face to face — measured, 3 of the 144
+  // rail beams came away as components of their own, 0.110…0.117 m clear of
+  // everything, on stretches with no sleeper (every 2nd) or trestle (every 3rd).
+  const sides = path.map((p, i) => {
+    const d = new THREE.Vector3().subVectors(path[(i + 1) % N], path[(i - 1 + N) % N]);
+    return new THREE.Vector3(-d.z, 0, d.x).normalize();
+  });
   for (let i = 0; i < N; i++) {
     const p0 = path[i], p1 = path[(i + 1) % N];
+    const s0 = sides[i], s1 = sides[(i + 1) % N];
     for (const off of [-1.1, 1.1]) {
-      const dir = new THREE.Vector3().subVectors(p1, p0);
-      const side = new THREE.Vector3(-dir.z, 0, dir.x).normalize().multiplyScalar(off);
-      b.beam([p0.x + side.x, p0.y + side.y, p0.z + side.z],
-        [p1.x + side.x, p1.y + side.y, p1.z + side.z], 0.38, 0xf2564a, { p: 5, s: 2, g: 0.55, d: 0.9 }, 6);
+      b.beam([p0.x + s0.x * off, p0.y, p0.z + s0.z * off],
+        [p1.x + s1.x * off, p1.y, p1.z + s1.z * off], 0.38, 0xf2564a, { p: 5, s: 2, g: 0.55, d: 0.9 }, 6);
     }
     // sleepers between the rails
     if (i % 2 === 0) {
@@ -1672,7 +1689,11 @@ function rockBottomTown(b, world, rng, city, ctx) {
     b.push(); b.translate(0, 3.8, -0.6); b.rotX(-0.14);
     b.box(7.6, 0.26, 3.4, 0x1b2026, { p: 5, s: 1.4, g: 0.4, d: 0.9 }); b.pop();
     b.push(); b.translate(0, 1.8, -1.5); b.box(6.8, 3.2, 0.14, 0x6fe8d8, { p: 15, s: 1, g: 0.9, d: 0.2 }); b.pop();
-    b.push(); b.translate(0, 0.9, -0.5); b.box(6.0, 0.26, 1.1, 0x333b45, { p: 4, s: 2, g: 0.1, d: 0.9 }); b.pop();
+    // the bench goes against the back panel (z -1.57…-1.43), not out in the
+    // middle of the shelter: at z = -0.5 it reached neither the panel (0.38 m
+    // short) nor the two legs (0.13 m short in x), and measured as a component
+    // of its own 0.222 m clear of the whole bus stop
+    b.push(); b.translate(0, 0.9, -1.0); b.box(6.0, 0.26, 1.1, 0x333b45, { p: 4, s: 2, g: 0.1, d: 0.9 }); b.pop();
     // the vending machine with the very long tongue
     b.push(); b.translate(4.6, 1.6, -1.2);
     b.box(1.6, 3.2, 1.0, 0x455a64, { p: 5, s: 1.6, g: 0.45, d: 0.9 });
@@ -1721,8 +1742,14 @@ function dutchmanGraveyard(b, world, rng, ctx) {
       if (t < 0.06) v.y += H * 0.10;
     });
     b.mesh(hull, col, { p: 2, s: 0.7, g: 0.05, d: 1 });
-    // a deck so the shell is not an open crate when seen from above
-    b.push(); b.translate(0, H * 0.42, -len * 0.05);
+    // A deck so the shell is not an open crate when seen from above — at the
+    // SHEER, H*0.50, not H*0.42.  Down there it was a slab sealed inside a
+    // closed hull, drawing nothing and touching nothing: measured, 6 of the 18
+    // wrecks a town lays had their deck as a component of its own, 0.101…0.160 m
+    // clear of the planking all round it (the hull flares out to 1.09*W/2 at
+    // that height against the deck's 0.36*W).  Straddling the top face it beds
+    // into the hull along its whole length and is the deck it says it is.
+    b.push(); b.translate(0, H * 0.50, -len * 0.05);
     b.box(W * 0.72, H * 0.06, len * 0.62, tweak(col, 0, 0, -0.06), { p: 2, s: 1.2, g: 0.05, d: 1 });
     b.pop();
     // ribs where the planking has gone
@@ -1766,14 +1793,23 @@ function dutchmanGraveyard(b, world, rng, ctx) {
     const y = world.height(x, z);
     b.identity(); b.translate(x, y, z); b.rotY(rng.range(0, TAU)); b.rotZ(rng.gauss() * 0.16);
     const h = rng.range(1.6, 3.2), w = rng.range(0.9, 1.5);
+    // Both kinds are set 0.8 m INTO the ground, keeping every top face where it
+    // was.  A stone stood on the surface does not stay on it: the slab was
+    // seated at exactly y = 0 and the cross's shaft at h*0.05, i.e. 0.08…0.16 m
+    // in the air before anything else happened, and then the rotZ tilt, the
+    // slope across the stone's own width and smoothFlat's blur move the sand
+    // again.  Measured over three seeds, 39 of 143 slabs and 79 of 102 crosses
+    // ended up off the ground, the worst by 0.54 m — a graveyard of hovering
+    // headstones.  0.8 m covers the worst of the three.
+    const SINK = 0.8;
     if (rng.bool(0.6)) {
-      b.push(); b.translate(0, h / 2, 0);
-      b.box(w, h, 0.32, 0x8d9184, { p: 4, s: 1.4, g: 0.05, d: 1 }); b.pop();
+      b.push(); b.translate(0, (h - SINK) / 2, 0);
+      b.box(w, h + SINK, 0.32, 0x8d9184, { p: 4, s: 1.4, g: 0.05, d: 1 }); b.pop();
       b.push(); b.translate(0, h, 0); b.rotX(Math.PI / 2);
       b.cyl(w / 2, w / 2, 0.32, 12, 0x8d9184, { p: 4, s: 1.4, g: 0.05, d: 1 }); b.pop();
     } else {
-      b.push(); b.translate(0, h * 0.55, 0);
-      b.box(0.30, h, 0.30, 0x8d9184, { p: 4, s: 1.6, g: 0.05, d: 1 }); b.pop();
+      b.push(); b.translate(0, (h * 1.05 - SINK) / 2, 0);
+      b.box(0.30, h * 1.05 + SINK, 0.30, 0x8d9184, { p: 4, s: 1.6, g: 0.05, d: 1 }); b.pop();
       b.push(); b.translate(0, h * 0.78, 0);
       b.box(w * 1.2, 0.30, 0.30, 0x8d9184, { p: 4, s: 1.6, g: 0.05, d: 1 }); b.pop();
     }
@@ -1810,7 +1846,12 @@ function dutchmanGraveyard(b, world, rng, ctx) {
         b.box(W * 0.9, 7.0 - k * 1.6, 0.4, 0x9fb08a, { p: 8, s: 0.9, g: 0.15, d: 0.7 }); b.pop();
       }
     }
-    b.push(); b.translate(0, H * 0.5 + 30, -len * 0.22);
+    // Masthead light, ON the masthead: the foremast is 28 m of cylinder rising
+    // from H*0.5, so its top is at H*0.5 + 28 and a 1.3 m lamp centred at +30
+    // hung 0.700 m above the mast it is meant to burn on (measured — the only
+    // part of the ship that was not attached to the ship).  At +28.6 it laps
+    // the masthead by 0.7 m.
+    b.push(); b.translate(0, H * 0.5 + 28.6, -len * 0.22);
     b.sph(1.3, 0x8ff2c8, { p: 15, s: 1, g: 0.9, d: 0.2 }, 10, 8); b.pop();
   }
 
@@ -1931,17 +1972,20 @@ function sandMountain(b, world, rng, ctx) {
       const hy = (cableY + ny) / 2;              // the chair hangs from here
       const hx = (px + nx) / 2 + ox * -1.7, hz = (pz + nz) / 2 + oz * -1.7;
       // …and the hanger is as long as the gradient needs it to be.  The chair
-      // is level but the cable is not: the backrest stands 0.70 m DOWNHILL of
-      // the hanger, where the cable has already dropped 0.70*grade, while the
-      // top of the back is a fixed 1.75 m below the hanger and the cable is
-      // 0.12 m thick.  On this run the steepest segment measures grade 0.986
-      // (44.6 deg), so the cable ran 0.06 m into the top of one chair of five —
-      // Moller tri/tri, 16 intersecting triangle pairs, 0.00311 m3 of an
-      // 0.891 m3 backrest.  Hanging it 1.75 + 0.12 + 0.15 + 0.70*grade below
-      // the cable clears the back by 0.15 m at any gradient, and on the flat it
-      // falls back to the 2.5 m the chairs had.
+      // hangs level but the cable does not run level: the top of the backrest
+      // is a fixed 1.75 m below the hanger and its downhill face stands 0.81 m
+      // back from it, where the cable has already dropped 0.81*grade.  With a
+      // fixed 2.5 m hanger the 0.12 m cable therefore cut into the top of the
+      // back — measured against the cable's own axis over three seeds, 1, 4 and
+      // 1 chairs of 5 with the worst face 0.040 / 0.074 / 0.021 m inside it,
+      // and 8 / 30 / 4 intersecting triangle pairs by Moller tri/tri.
+      // Perpendicular to a cable at gradient g the back's top edge stands
+      // (D - 1.75)/hypot(1,g) - 0.81*g/hypot(1,g) clear, so D = 1.75 +
+      // 0.81*g + (0.12 + 0.15)*hypot(1,g) leaves 0.15 m of daylight at any
+      // gradient; below g = 0.55 that is under the 2.5 m the chairs already
+      // had, so on the gentle stretches nothing moves at all.
       const grade = Math.abs(ny - cableY) / Math.max(1e-3, Math.hypot(nx - px, nz - pz));
-      const drop = Math.max(2.5, 1.75 + 0.12 + 0.15 + 0.70 * grade);
+      const drop = Math.max(2.5, 1.75 + 0.81 * grade + 0.27 * Math.hypot(1, grade));
       b.identity();
       b.beam([hx, hy, hz], [hx, hy - drop + 0.05, hz], 0.09, 0x3a4046, CAB, 6);
       b.identity(); b.translate(hx, hy - drop, hz); b.rotY(Math.atan2(m.x - lx, m.z - lz));
@@ -1959,7 +2003,10 @@ function sandMountain(b, world, rng, ctx) {
     if (!world.isFree(px, pz, 2)) continue;
     const py = world.height(px, pz);
     b.identity(); b.translate(px, py, pz);
-    b.push(); b.translate(0, 1.6, 0); b.cyl(0.09, 0.09, 3.2, 6, 0xf6efd8, { p: 0, s: 1, g: 0.3, d: 0.4 }); b.pop();
+    // 1.0 m of the pole is below grade: planted flush it stood at exactly 0.00
+    // and smoothFlat(4) then lifted the run's sand out from under it by up to
+    // 0.64 m over three seeds (2 / 7 / 3 flags of 25 came off the ground).
+    b.push(); b.translate(0, 1.1, 0); b.cyl(0.09, 0.09, 4.2, 6, 0xf6efd8, { p: 0, s: 1, g: 0.3, d: 0.4 }); b.pop();
     b.push(); b.translate(0.7, 2.8, 0);
     b.box(1.4, 0.9, 0.06, i % 2 ? 0xe8483c : 0x2f6f9e, { p: 0, s: 1, g: 0.2, d: 0.5 }); b.pop();
   }
@@ -2153,7 +2200,9 @@ export function buildLandmarks(b, world, city, rng, ctx) {
     b.push(); b.translate(0, 3.4, -0.6); b.rotX(-0.16);
     b.box(6.6, 0.24, 3.0, 0x2f6f9e, { p: 5, s: 1.4, g: 0.4, d: 0.9 }); b.pop();
     b.push(); b.translate(0, 1.6, -1.35); b.box(6.0, 3.0, 0.14, 0xbfe9f5, { p: 15, s: 1, g: 0.9, d: 0.2 }); b.pop();
-    b.push(); b.translate(0, 0.85, -0.5); b.box(5.4, 0.24, 1.0, 0xa8763f, { p: 2, s: 2.4, g: 0.1, d: 1 }); b.pop();
+    // …and the same again here: against the glazing at z -1.42…-1.28, not
+    // floating 0.123 m clear of the shelter in the middle of it
+    b.push(); b.translate(0, 0.85, -0.90); b.box(5.4, 0.24, 1.0, 0xa8763f, { p: 2, s: 2.4, g: 0.1, d: 1 }); b.pop();
     ctx.sign(['CONCH ST.'], { w: 512, h: 150, shape: 'round', bg: '#2f6f9e', border: '#f7efd8', ink: '#f7efd8' },
       [s.x + Math.sin(s.face) * 3.4 + Math.cos(s.face) * 3.2, by + 4.4,
       s.z + Math.cos(s.face) * 3.4 - Math.sin(s.face) * 3.2], s.face, 3.4);
@@ -2402,9 +2451,18 @@ export function buildLandmarks(b, world, city, rng, ctx) {
     for (let i = 0; i < 16; i++) {
       const a = rng.range(0, TAU), rr = rng.range(40, 210);
       const ax = d.x + Math.cos(a) * rr, az = d.z + Math.sin(a) * rr;
-      const ay = world.height(ax, az);
-      b.identity(); b.translate(ax, ay, az); b.rotY(rng.range(0, TAU));
+      const rot = rng.range(0, TAU);
       const R = rng.range(7, 17);
+      // An arch is 2R across and it stands on its two ENDS, not on its centre.
+      // Seated at the centre's own height it hung off the ground wherever the
+      // fields slope: measured over three seeds, one arch of 16 floated 0.104 m
+      // and another 1.317 m (and once its knobs were attached to it the whole
+      // arch came away as one floating component).  It is now seated on the
+      // lower of its two feet, 0.3 m in.
+      const fx = Math.cos(rot) * R, fz = -Math.sin(rot) * R;   // rotY(rot) on (+-R,0,0)
+      const ay = Math.min(world.height(ax, az),
+        world.height(ax + fx, az + fz), world.height(ax - fx, az - fz)) - 0.3;
+      b.identity(); b.translate(ax, ay, az); b.rotY(rot);
       // an arch stands upright, so it is a ringFace
       const tube = R * rng.range(0.10, 0.17);
       b.ringFace(R, tube,
