@@ -1224,9 +1224,24 @@ function gooLagoon(b, world, rng, ctx) {
     const kind = rng.pickW([['umbrella', 3], ['board', 2], ['towel', 3], ['ring', 1]]);
     if (kind === 'umbrella') {
       b.push(); b.rotZ(rng.gauss() * 0.18);
-      b.translate(0, 2.0, 0); b.cyl(0.12, 0.14, 4.0, 8, 0xe8e0c8, { p: 0, s: 1, g: 0.3, d: 0.4 });
-      b.translate(0, 2.0, 0);
+      // The shaft goes 1.0 m under the sand rather than standing on it: main.js
+      // runs world.smoothFlat(4) after buildLandmarks and the blur pulls the
+      // beach down under anything planted flush (measured over three seeds, up
+      // to 0.40 m on the open sand — and 2.87 m where Glove World's 96 m pad,
+      // stamped later and without an isFree test, lands on top of the beach).
+      b.push(); b.translate(0, 1.5, 0);
+      b.cyl(0.12, 0.14, 5.0, 8, 0xe8e0c8, { p: 0, s: 1, g: 0.3, d: 0.4 }); b.pop();
+      b.translate(0, 4.0, 0);
       const c1 = rng.pick([0xe8483c, 0x2f8fd0, 0xffc94d, 0xff6bb5]);
+      // The hub.  The eight panels are cones tilted off the axis, so their inner
+      // corners stop 0.79 m out from a shaft only 0.12 m thick — measured, all
+      // eight panels of all six umbrellas hung as one ring 0.660 m clear of the
+      // pole holding them up, and no amount of moving them in can close it
+      // (the nearest a panel's own surface ever comes to the axis is 0.65 m).
+      // A 0.86 m boss swallows those corners and reads as the runner a real
+      // umbrella's ribs are pinned to.
+      b.push(); b.translate(0, -0.30, 0);
+      b.cyl(0.80, 0.86, 0.50, 10, 0xe8e0c8, { p: 0, s: 1, g: 0.3, d: 0.4 }); b.pop();
       for (let k = 0; k < 8; k++) {
         b.push(); b.rotY((k / 8) * TAU);
         b.translate(1.55, -0.55, 0); b.rotZ(-0.45);
@@ -1241,14 +1256,22 @@ function gooLagoon(b, world, rng, ctx) {
       // out flat in mid-water — measured, the four boards floated 1.088 / 1.335 /
       // 1.699 / 1.777 m above the sand.  The scale still flattens local z, which
       // is the board's thickness, so it is a board either way.
-      b.push(); b.rotZ(rng.range(-0.35, 0.35)); b.translate(0, 2.2, 0);
+      // 1.5, not 2.2: the profile runs -2.4…2.6, so the old lift planted the
+      // tip 0.2 m deep and smoothFlat's blur then lifted it clear of the sand
+      // on 3 of the 10 boards a town scatters.  At 1.5 the tip is 0.9 m under.
+      b.push(); b.rotZ(rng.range(-0.35, 0.35)); b.translate(0, 1.5, 0);
       b.scale(1, 1, 0.22);
       b.mesh(lathe([[0.02, -2.4], [0.9, -0.6], [1.0, 0.6], [0.55, 2.0], [0.02, 2.6]], 12),
         rng.pick([0xffc94d, 0x2fd0a0, 0xff6b6b, 0x9a86c8]), { p: 0, s: 1, g: 0.6, d: 0.3 });
       b.pop();
     } else if (kind === 'towel') {
-      b.push(); b.translate(0, 0.10, 0);
-      b.box(2.6, 0.10, 4.2, rng.pick([0xff6b6b, 0x5fd0ff, 0xffd447, 0x7ef2a5]), { p: 8, s: 1, g: 0.1, d: 0.7 });
+      // 1.0 thick with its top face still at +0.15, so the towel reads exactly
+      // as it did and the 0.85 m below grade is only there to keep it on the
+      // sand after smoothFlat's blur has moved the sand (measured: 3 of the 6
+      // towels a town lays came off the ground, by 0.11…0.29 m on the open
+      // beach and 9.21 m inside Glove World's pad).
+      b.push(); b.translate(0, -0.35, 0);
+      b.box(2.6, 1.00, 4.2, rng.pick([0xff6b6b, 0x5fd0ff, 0xffd447, 0x7ef2a5]), { p: 8, s: 1, g: 0.1, d: 0.7 });
       b.pop();
     } else {
       b.push(); b.translate(0, 0.4, 0); b.rotX(rng.range(-0.2, 0.2)); lifebuoy(b, 1.0, rng.pick([0xe8483c, 0xffc94d])); b.pop();
@@ -1907,9 +1930,21 @@ function sandMountain(b, world, rng, ctx) {
       const ny = world.height(nx, nz) + 12 + Math.sin(tm * Math.PI) * 6;
       const hy = (cableY + ny) / 2;              // the chair hangs from here
       const hx = (px + nx) / 2 + ox * -1.7, hz = (pz + nz) / 2 + oz * -1.7;
+      // …and the hanger is as long as the gradient needs it to be.  The chair
+      // is level but the cable is not: the backrest stands 0.70 m DOWNHILL of
+      // the hanger, where the cable has already dropped 0.70*grade, while the
+      // top of the back is a fixed 1.75 m below the hanger and the cable is
+      // 0.12 m thick.  On this run the steepest segment measures grade 0.986
+      // (44.6 deg), so the cable ran 0.06 m into the top of one chair of five —
+      // Moller tri/tri, 16 intersecting triangle pairs, 0.00311 m3 of an
+      // 0.891 m3 backrest.  Hanging it 1.75 + 0.12 + 0.15 + 0.70*grade below
+      // the cable clears the back by 0.15 m at any gradient, and on the flat it
+      // falls back to the 2.5 m the chairs had.
+      const grade = Math.abs(ny - cableY) / Math.max(1e-3, Math.hypot(nx - px, nz - pz));
+      const drop = Math.max(2.5, 1.75 + 0.12 + 0.15 + 0.70 * grade);
       b.identity();
-      b.beam([hx, hy, hz], [hx, hy - 2.45, hz], 0.09, 0x3a4046, CAB, 6);
-      b.identity(); b.translate(hx, hy - 2.5, hz); b.rotY(Math.atan2(m.x - lx, m.z - lz));
+      b.beam([hx, hy, hz], [hx, hy - drop + 0.05, hz], 0.09, 0x3a4046, CAB, 6);
+      b.identity(); b.translate(hx, hy - drop, hz); b.rotY(Math.atan2(m.x - lx, m.z - lz));
       b.box(2.4, 0.24, 1.6, 0xe8483c, { p: 0, s: 1, g: 0.3, d: 0.5 });
       b.push(); b.translate(0, 0.9, -0.7);
       b.box(2.4, 1.7, 0.22, 0xe8483c, { p: 0, s: 1, g: 0.3, d: 0.5 }); b.pop();
@@ -2371,12 +2406,26 @@ export function buildLandmarks(b, world, city, rng, ctx) {
       b.identity(); b.translate(ax, ay, az); b.rotY(rng.range(0, TAU));
       const R = rng.range(7, 17);
       // an arch stands upright, so it is a ringFace
-      b.ringFace(R, R * rng.range(0.10, 0.17),
+      const tube = R * rng.range(0.10, 0.17);
+      b.ringFace(R, tube,
         rng.pick([0xf07a9a, 0xf2a15c, 0xb98ad8, 0xf2d15c]), { p: 7, s: 1.1, g: 0.12, d: 1 }, 8, 24, Math.PI);
+      // Knobs ON the arch, not inside it.  Each one used to be offset from the
+      // tube's CENTRE LINE by gauss()*1.2 in z — but the tube is R*0.10…0.17
+      // thick, up to 2.89 m, so on the bigger arches the knob was swallowed
+      // whole: measured over the town's 80 knobs, 23 of them lay entirely
+      // inside their own arch with 0.107…1.416 m of clear water between them
+      // and its inner wall, drawing nothing at all.  A knob now sits on the
+      // tube's surface at azimuth `v` round it, sunk 45 % of its own radius, so
+      // it always breaks the surface and always reads as a growth on the arch.
       for (let k = 0; k < 5; k++) {
-        const t = 0.15 + k * 0.18;
-        b.push(); b.translate(Math.cos(Math.PI * t) * R, Math.sin(Math.PI * t) * R, rng.gauss() * 1.2);
-        b.sph(rng.range(0.9, 2.0), rng.pick([0xff9ad5, 0xffd447, 0x7ef2a5]), { p: 7, s: 1.6, g: 0.15, d: 1 }, 10, 8);
+        const u = Math.PI * (0.15 + k * 0.18);
+        const v = rng.gauss() * 1.1;                 // where round the tube it sits
+        const kr = rng.range(0.9, 2.0);
+        const seat = tube - kr * 0.45;               // |seat| < tube for every kr here
+        b.push();
+        b.translate(Math.cos(u) * (R + seat * Math.cos(v)), Math.sin(u) * (R + seat * Math.cos(v)),
+          seat * Math.sin(v));
+        b.sph(kr, rng.pick([0xff9ad5, 0xffd447, 0x7ef2a5]), { p: 7, s: 1.6, g: 0.15, d: 1 }, 10, 8);
         b.pop();
       }
     }

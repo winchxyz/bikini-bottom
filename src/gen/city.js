@@ -430,6 +430,16 @@ export function buildRoads(b, world, city) {
     }
   }
 
+  // Only a real crossing gets the widened pad.  `j.r` is the radius the
+  // carriageways are trimmed back to and the pad is then drawn at, and the
+  // +1.4 m was being added at EVERY node — including the ones where a road
+  // merely bends or ends.  Measured on the shipped seed: of 140 nodes, 63 have
+  // three or more arms, 9 are dead ends and 68 have exactly two, so half the
+  // network was drawing a junction where the road only turns, which is why the
+  // streets read as a chain of intersections.  A two-arm node now gets a pad
+  // exactly as wide as its road, so it reads as a bend.
+  for (const j of junc) if (j.arms.length <= 2) j.r = Math.max(0.4, j.r - 1.4);
+
   /* ---- carriageways and pavements, trimmed back to the junctions ---- */
   for (const e of edges) {
     const A = nodes[e.a], B = nodes[e.b];
@@ -562,6 +572,53 @@ export function districtOf(world, x, z) {
   return world.regionAt(x, z) || 'outskirts';
 }
 
+/**
+ * True when a plot's rectangle clears every road corridor by `slack`.
+ *
+ * Plots are laid out edge by edge, each set back from ITS OWN road — but nothing
+ * ever checked the others.  `world.isFree` cannot help: it only knows about the
+ * discs that landmarks and earlier buildings reserve, and the roads reserve
+ * nothing at all (the single `reserve` call in this file tags buildings).  So a
+ * house set back correctly from its own lane could sit squarely on a boulevard
+ * running past behind it.  Measured before this existed: 69 of 527 buildings had
+ * their footprint over a carriageway and 10 more over a pavement, the worst a
+ * towerCan whose centre was 1.3 m from a boulevard centreline — in the road.
+ *
+ * A disc test would not do.  A plot is a rectangle up to 24 x 21, so its
+ * circumscribed radius is ~16 m while its setback is only ~12 m; testing discs
+ * would reject nearly every plot in town.  This walks each nearby road and tests
+ * its samples against the plot's own rotated rectangle, expanded by the road's
+ * half-width plus its pavement.
+ */
+function clearsRoads(city, cx, cz, w, d, ang, slack = 0.6) {
+  // world -> the plot's own frame.  For rotY(ang) the inverse is
+  //   lx = px·cos(ang) − pz·sin(ang),  lz = px·sin(ang) + pz·cos(ang)
+  // Writing it as cos(−ang)/sin(−ang) and then subtracting flips one term's
+  // sign and reflects the rectangle, which rejected 90 % of the town (527 → 57)
+  // the first time this was written.
+  const c = Math.cos(ang), sn = Math.sin(ang);
+  const reach = Math.hypot(w, d) * 0.5 + 14;          // widest corridor + margin
+  for (const e of city.edges) {
+    const a = city.nodes[e.a], b = city.nodes[e.b];
+    // cheap reject: is the segment's bounding box anywhere near?
+    if (Math.min(a.x, b.x) - reach > cx || Math.max(a.x, b.x) + reach < cx ||
+        Math.min(a.z, b.z) - reach > cz || Math.max(a.z, b.z) + reach < cz) continue;
+    const k = city.ROAD_KIND[e.kind];
+    const need = k.w + k.walk + slack;
+    const hx = w * 0.5 + need, hz = d * 0.5 + need;
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    const steps = Math.max(2, Math.ceil(len / 2.5));
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const px = a.x + (b.x - a.x) * t - cx, pz = a.z + (b.z - a.z) * t - cz;
+      // into the plot's own frame, then test the Minkowski-expanded rectangle
+      const lx = px * c - pz * sn, lz = px * sn + pz * c;
+      if (Math.abs(lx) < hx && Math.abs(lz) < hz) return false;
+    }
+  }
+  return true;
+}
+
 export function makePlots(world, city, rng, density = 1) {
   const plots = [];
   const { nodes, edges } = city;
@@ -613,11 +670,13 @@ export function makePlots(world, city, rng, density = 1) {
           if (world.height(cx, cz) < world.base(g.x, g.z) + g.gooLift + 1.0) continue;
         }
         if (Math.hypot(cx, cz) > 1250 && region !== 'trench') continue;
+        const ang = Math.atan2(-px * side, -pz * side);
+        if (!clearsRoads(city, cx, cz, width, depth, ang)) continue;
         world.reserve(cx, cz, rad, 'bldg');
         plots.push({
           x: cx, z: cz, y: world.height(cx, cz),
           w: width, d: depth,
-          angle: Math.atan2(-px * side, -pz * side),
+          angle: ang,
           district: region || 'outskirts',
           road: e.kind,
         });

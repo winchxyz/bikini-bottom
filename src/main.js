@@ -52,6 +52,13 @@ const S = {
 
 /* ============================== renderer ================================== */
 
+let contextLost = false;
+// ?safe=1 is the link the lost-context message offers: smallest world, every
+// density back to 1, render scale down — so it fits on whatever got here.
+if (new URLSearchParams(location.search).has('safe')) {
+  S.size = 0; S.quality = 1; S.res = 1;
+  for (const k in S.density) S.density[k] = 1;
+}
 const canvas = document.getElementById('gl');
 const renderer = new THREE.WebGLRenderer({
   canvas, antialias: false, powerPreference: 'high-performance',
@@ -63,6 +70,33 @@ if (!renderer.capabilities.isWebGL2) {
   e.textContent = 'This scene needs WebGL 2 (multiple render targets). Try a current Chrome, Edge or Firefox.';
   throw new Error('WebGL2 required');
 }
+/* --------------------------------------------------------------------------
+ * Losing the GPU.
+ *
+ * Measured on an RTX 4070 Laptop: Medium size with every density at 1 already
+ * builds 6.03 M vertices and 325 MB of vertex buffers.  Large is 1.78x the area
+ * and the density sliders go to 3, so the worst request is several times that —
+ * more than the driver will hand out.  The context is then lost, the canvas goes
+ * white, and the next frame throws "Error creating WebGL context" from inside
+ * Three with no explanation.  There was no handler for any of it.
+ *
+ * A lost context cannot be repaired from JavaScript here — every buffer, texture
+ * and program is gone — so the honest thing is to say what happened and offer a
+ * reload at settings that fit, rather than leave a dead white page.
+ */
+canvas.addEventListener('webglcontextlost', (ev) => {
+  ev.preventDefault();                       // stop the default "do not restore"
+  contextLost = true;
+  const e = document.getElementById('err');
+  e.style.display = 'block';
+  e.innerHTML =
+    '<b>The GPU dropped the scene.</b><br><br>' +
+    'That happens when a build asks for more memory than the driver will give — ' +
+    'usually a large world with the density sliders turned up.<br><br>' +
+    '<a href="?safe=1" style="color:#8fe3ff">Reload at settings that fit</a>';
+}, false);
+canvas.addEventListener('webglcontextrestored', () => { location.reload(); }, false);
+
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, S.res));
 renderer.setSize(innerWidth, innerHeight, false);
 renderer.autoClear = false;
@@ -207,10 +241,73 @@ function addMesh(m, caster = false) {
   return m;
 }
 
+/* --------------------------------------------------------------------------
+ * Fitting the request into the GPU.
+ *
+ * Baseline, measured on this scene rather than assumed: Medium size with every
+ * density at 1 produces 6.03 M vertices and 325 MB of vertex buffers, i.e. about
+ * 54 bytes a vertex once position, normal, colour and the packed material
+ * attribute are counted.  Roughly a third of that is terrain and roads, which
+ * scale with the mesh resolution; the rest is scattered content, which scales
+ * with the world's area and with the density sliders.
+ *
+ * A budget of 13 M vertices is about 700 MB of buffers, which leaves room for
+ * the render targets and the shadow map on a laptop GPU.  Beyond that the driver
+ * starts refusing allocations and the context is lost.  Large with every slider
+ * at 3 predicts ~29 M, which is exactly the build that died.
+ *
+ * When the request does not fit, the scatter densities are scaled down to fit
+ * and the HUD says so.  Silently building less than was asked for would read as
+ * "the sliders do nothing".
+ */
+const VERT_BUDGET = 13e6;
+const BASE = { verts: 6.03e6, seg: 512, half: 2400, terrainShare: 0.35 };
+
+function predictVerts(size, density) {
+  const segK = (size.terrainSeg / BASE.seg) ** 2;
+  const areaK = (size.half / BASE.half) ** 2;
+  // weighted by how much each slider actually contributes to the vertex count
+  const W = { bld: 2.6, kelp: 1.5, coral: 1.2, folk: 0.3, cars: 0.3, fish: 0.2, jelly: 0.2, bub: 0.1 };
+  let num = 0, den = 0;
+  for (const k in W) { num += W[k] * (density[k] ?? 1); den += W[k]; }
+  const d = num / den;
+  return BASE.verts * (BASE.terrainShare * segK + (1 - BASE.terrainShare) * areaK * d);
+}
+
+/** scale the scatter densities so the build fits; returns a note, or null */
+function fitToBudget(size, density) {
+  const want = predictVerts(size, density);
+  if (want <= VERT_BUDGET) return null;
+  const floor = predictVerts(size, {});                 // everything at 1
+  if (floor >= VERT_BUDGET) {
+    for (const k in density) density[k] = Math.min(density[k], 0.6);
+    return `world too large for this GPU — densities held at 0.6`;
+  }
+  // solve for the uniform factor that lands on the budget
+  let lo = 0.15, hi = 1;
+  const scaled = (f) => {
+    const d = {}; for (const k in density) d[k] = 1 + (density[k] - 1) * f;
+    return d;
+  };
+  for (let i = 0; i < 24; i++) {
+    const mid = (lo + hi) / 2;
+    if (predictVerts(size, scaled(mid)) > VERT_BUDGET) hi = mid; else lo = mid;
+  }
+  const d = scaled(lo);
+  const before = { ...density };
+  for (const k in density) density[k] = +d[k].toFixed(2);
+  const worst = Math.max(...Object.keys(density).map(k => before[k]));
+  return `${Math.round(want / 1e6)} M vertices requested, ${Math.round(VERT_BUDGET / 1e6)} M fits — ` +
+    `densities scaled ${worst}× → ${Math.max(...Object.values(density))}×`;
+}
+
 function* generator(seedStr) {
   const rng = new RNG(seedStr);
   const size = SIZE_PRESETS[S.size];
   const q = QUALITY_PRESETS[S.quality];
+  const fitNote = fitToBudget(size, S.density);
+  if (fitNote) console.warn('[bikini bottom] ' + fitNote);
+  state.fitNote = fitNote;
   setWorldHalf(size.half);
   worldHalf = size.half;
   camera.far = size.half * 2.2;
@@ -378,7 +475,8 @@ function* generator(seedStr) {
 
   const tri = (cityGeo.index.count + terrainGeo.index.count + kelpGeo.index.count) / 3;
   state.stats = `${SIZE_PRESETS[S.size].name} · ${(tri / 1000) | 0}k tris · ${plots.length} buildings\n` +
-    `${state.traffic.cars.length} boats · ${state.traffic.folk.length + 3} residents`;
+    `${state.traffic.cars.length} boats · ${state.traffic.folk.length + 3} residents` +
+    (state.fitNote ? `\n⚠ ${state.fitNote}` : '');
 
   yield ['done', 1];
 }
@@ -559,6 +657,7 @@ const _fwd = new THREE.Vector3();
 let fpsAcc = 0, fpsN = 0, fpsTimer = 0, ready = false;
 
 function frame() {
+  if (contextLost) return;             // the handler has already explained why
   requestAnimationFrame(frame);
   renderFrame(Math.min(clock.getDelta(), 0.06));
 }
