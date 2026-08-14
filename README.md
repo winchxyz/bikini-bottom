@@ -1,30 +1,33 @@
 <div align="center">
 
-# 🍍 Bikini Bottom
+<img src="docs/screenshots/banner.png" alt="Bikini Bottom" width="100%">
 
-### A whole cartoon town on the seabed — grown from a seed string, drawn on the GPU
+<h1>🍍&nbsp; Bikini&nbsp;Bottom &nbsp;🍍</h1>
 
-*No modelling package. No texture files. No build step. No dependencies but a vendored Three.js.*
+<h3>A whole cartoon town on the seabed —<br>grown from a seed string, drawn on the GPU</h3>
 
+<p><i>No modelling package. &nbsp;No texture files. &nbsp;No build step.<br>
+No dependencies but a single vendored Three.js.</i></p>
+
+&nbsp;
+
+<a href="https://winchxyz.github.io/bikini-bottom/"><img src="https://img.shields.io/badge/%E2%96%B6%20%20explore%20it%20live-0AA5C4?style=for-the-badge&labelColor=07374A&logoColor=white" alt="Explore it live" height="42"></a>
+
+&nbsp;
+
+<img src="https://img.shields.io/badge/three.js-r169-F2C94C?style=flat-square&labelColor=1c2b33" alt="Three.js r169">
+<img src="https://img.shields.io/badge/WebGL-2.0-0AA5C4?style=flat-square&labelColor=1c2b33" alt="WebGL 2.0">
+<img src="https://img.shields.io/badge/GLSL%20ES-3.00-7ED6A5?style=flat-square&labelColor=1c2b33" alt="GLSL ES 3.00">
 <br>
-
-[![Open the live build](https://img.shields.io/badge/▶%20%20open%20the%20live%20build-0AA5C4?style=for-the-badge&labelColor=094F63)](https://winchxyz.github.io/bikini-bottom/)
-
+<img src="https://img.shields.io/badge/npm%20dependencies-0-4CAF50?style=flat-square&labelColor=1c2b33" alt="npm dependencies: 0">
+<img src="https://img.shields.io/badge/build%20step-none-4CAF50?style=flat-square&labelColor=1c2b33" alt="build step: none">
+<img src="https://img.shields.io/badge/lines%20of%20own%20code-10.4k-9C7BD4?style=flat-square&labelColor=1c2b33" alt="10,400 lines">
 <br>
+<img src="https://img.shields.io/badge/draw%20calls-65-E88B4B?style=flat-square&labelColor=1c2b33" alt="65 draw calls">
+<img src="https://img.shields.io/badge/triangles%2Fframe-14.9M-E88B4B?style=flat-square&labelColor=1c2b33" alt="14.9M triangles">
+<img src="https://img.shields.io/badge/1080p-180%20fps-E86B6B?style=flat-square&labelColor=1c2b33" alt="180 fps at 1080p">
 
-![Three.js r169](https://img.shields.io/badge/three.js-r169-F2C94C?style=flat-square&labelColor=2b2b2b)
-![WebGL 2](https://img.shields.io/badge/WebGL-2.0-0AA5C4?style=flat-square&labelColor=2b2b2b)
-![GLSL ES 3.00](https://img.shields.io/badge/GLSL%20ES-3.00-7ED6A5?style=flat-square&labelColor=2b2b2b)
-![npm dependencies: 0](https://img.shields.io/badge/npm%20dependencies-0-4CAF50?style=flat-square&labelColor=2b2b2b)
-![build step: none](https://img.shields.io/badge/build%20step-none-4CAF50?style=flat-square&labelColor=2b2b2b)
-![65 draw calls](https://img.shields.io/badge/draw%20calls-65-E88B4B?style=flat-square&labelColor=2b2b2b)
-![180 fps](https://img.shields.io/badge/1080p-180%20fps-E86B6B?style=flat-square&labelColor=2b2b2b)
-
-<br>
-
-<img src="docs/screenshots/town.png" alt="The town from above" width="100%">
-
-<br>
+&nbsp;
 
 <table>
 <tr>
@@ -34,6 +37,9 @@
 <tr>
 <td width="50%"><img src="docs/screenshots/jellyfish-fields.png" alt="Jellyfish Fields"><br><sub><b>Jellyfish Fields</b> — open country, no suburbs</sub></td>
 <td width="50%"><img src="docs/screenshots/rock-bottom.png" alt="Rock Bottom"><br><sub><b>Rock Bottom</b> — a town on the floor of a trench</sub></td>
+</tr>
+<tr>
+<td colspan="2"><img src="docs/screenshots/town.png" alt="The whole town from above"><br><sub><b>The whole town</b> — 527 houses, 19.8 km of road, one seed string</sub></td>
 </tr>
 </table>
 
@@ -319,7 +325,7 @@ About 10,400 lines of JavaScript and GLSL, excluding the vendored Three.js.
 ## Console handles
 
 `window.BB` exposes `state`, `U` (shared uniforms), `post`, `renderer`, `scene`,
-`camera`, plus `setTimeOfDay(t)`, `start(seed)`, `look(px,py,pz,tx,ty,tz)`,
+`camera`, plus `applyTime(t)`, `start(seed)`, `look(px,py,pz,tx,ty,tz)`,
 `snap(name)` and `orbit(name,x,y,z,radius,height,n)` — the last two render frames and
 POST them to `serve.js`, which is how every geometry bug in the changelog was found.
 

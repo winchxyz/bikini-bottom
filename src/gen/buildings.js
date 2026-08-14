@@ -5,6 +5,12 @@
 //
 //  Local space convention for every archetype: +Z faces the street, the origin
 //  sits on the pavement.
+//
+//  Rings go through `Builder.ringFace` (upright, facing +Z) or `Builder.ringFlat`
+//  (lying in XZ), never `Prim.torus` directly, which states nothing about which
+//  way the ring is turned.  The rule now holds here without exception: even the
+//  hull's elliptical rubbing strakes, which need a scale on the matrix first,
+//  come out of ringFlat vertex-for-vertex identical (see hullHouse).
 // ---------------------------------------------------------------------------
 
 import * as THREE from '../../vendor/three.module.js';
@@ -71,33 +77,72 @@ function gableRoof(b, w, d, h, color, trim, ridgeAlong = 'x') {
   }
 }
 
-/** water tanks, vents, aerials and washing lines on a flat roof */
 /**
  * Water tanks, vents, aerials and washing lines on a flat roof.
  *
- * `roof` describes the shape the props may stand on.  It used to be a rectangle
- * taken from the plot, but `buildPlot` only ever calls this for shopFront,
- * towerCan and coralTube, and the last two are ROUND: sampling x and z
- * independently over +-0.32 of a 18x16 rectangle puts a corner sample 1.41 times
- * further out than an edge one, so a tank could stand 2.4 m outside the rim of a
- * 5.9 m drum with nothing under it.  A disc roof is now sampled as a disc.
+ * `roof` is the deck itself, declared by the archetype that owns it:
+ *   kind/r or kind/w,d   the deck's own footprint, centred on the plot
+ *   top                  the y its surface is really at
+ *   decks                raised platforms on it a prop may stand on instead
+ *   keepOut              circles already taken (a flue, a coral knob)
+ *
+ * Three things were measured wrong here, all of them the same mistake — a prop
+ * placed by a number rather than by the surface it stands on.
+ *
+ *  1. The footprint was a RECTANGLE taken from the plot, and two of the three
+ *     archetypes that take clutter are round.  Sampling x and z independently
+ *     over +-0.32 of an 18x16 rectangle puts a corner sample 1.41 times further
+ *     out than an edge one, so a tank could stand 2.4 m outside the rim of a
+ *     5.9 m drum with nothing under it.  A disc roof is sampled as a disc, and
+ *     the sampled radius is now the deck's own minus PROP_R, so the prop's
+ *     whole footprint is on it (measured over 780 instances per archetype:
+ *     0 of 209,310 / 207,354 clutter vertices with nothing beneath them).
+ *  2. `top` was h + 0.9 for every archetype whatever its roof was really at, so
+ *     every prop hovered: measured per prop over 517 / 510 / 509 of them,
+ *     shopFront floated 0.20…0.42 m (517 of 517 over 10 cm), towerCan
+ *     0.10…0.32 (428 of 510) and coralTube 0.65…1.12 (475 of 509).  The
+ *     archetype states its own deck height instead, and every prop's lowest
+ *     point is now at 0 in this frame.
+ *  3. Nothing knew what was already up there.  462 of 517 shopFront props stood
+ *     inside the set-back roof structure — 33,371 of 71,536 clutter vertices
+ *     (47 %) strictly inside that box — and 469 of 509 coralTube props inside a
+ *     crown knob.  A prop now stands wholly on one surface or is re-rolled, and
+ *     is skipped if ten tries find nowhere: on a coral tube that is nearly
+ *     always, because the crown covers the drum (measured: no 1.15 m-clear spot
+ *     anywhere on 85 of 105 tops), which is the honest answer — the crown IS
+ *     that archetype's roof feature.
  */
-function roofClutter(b, roof, top, rng) {
+const PROP_R = 1.5;                  // half-width of the widest prop (the pipe run)
+function propSeat(roof, x, z) {
+  for (const k of roof.keepOut || [])
+    if (Math.hypot(x - k.x, z - k.z) < k.r + PROP_R) return null;
+  for (const s of roof.decks || []) {
+    const dx = Math.abs(x - s.x), dz = Math.abs(z - s.z);
+    if (dx < s.w * 0.5 - PROP_R && dz < s.d * 0.5 - PROP_R) return s.top;   // wholly on it
+    if (dx < s.w * 0.5 + PROP_R && dz < s.d * 0.5 + PROP_R) return null;    // half on, half off
+  }
+  return roof.top;
+}
+function roofClutter(b, roof, rng) {
   const n = rng.int(1, 3);
   for (let i = 0; i < n; i++) {
-    let x, z;
-    if (roof.kind === 'disc') {
-      // sqrt for uniform area, 0.62 to keep the prop's own footprint inboard
-      const a = rng.range(0, TAU), rr = Math.sqrt(rng.next()) * roof.r * 0.62;
-      x = Math.sin(a) * rr; z = Math.cos(a) * rr;
-    } else {
-      x = rng.range(-roof.w * 0.32, roof.w * 0.32);
-      z = rng.range(-roof.d * 0.32, roof.d * 0.32);
+    let x = 0, z = 0, top = null;
+    for (let k = 0; k < 10 && top === null; k++) {
+      if (roof.kind === 'disc') {
+        const a = rng.range(0, TAU);                       // sqrt for uniform area
+        const rr = Math.sqrt(rng.next()) * Math.max(0, roof.r - PROP_R);
+        x = Math.sin(a) * rr; z = Math.cos(a) * rr;
+      } else {
+        x = rng.range(-1, 1) * Math.max(0, roof.w * 0.5 - PROP_R);
+        z = rng.range(-1, 1) * Math.max(0, roof.d * 0.5 - PROP_R);
+      }
+      top = propSeat(roof, x, z);
     }
+    if (top === null) continue;      // no room left up there for this one
     const kind = rng.pickW([['tank', 2], ['vent', 2], ['aerial', 1.4], ['crate', 1.2], ['pipes', 1.4]]);
     b.push(); b.translate(x, top, z); b.rotY(rng.range(0, TAU));
     if (kind === 'tank') {
-      b.translate(0, 1.5, 0);
+      b.translate(0, 1.35, 0);       // 1.35, so the legs below reach the deck
       b.cyl(0.85, 0.85, 1.9, 12, 0x8d959a, { p: 5, s: 1.6, g: 0.45, d: 0.9 });
       b.translate(0, 1.15, 0);
       b.mesh(Prim.cone(1.0, 0.6, 12), 0x6f7a80, { p: 5, s: 2, g: 0.5, d: 0.9 });
@@ -121,8 +166,8 @@ function roofClutter(b, roof, top, rng) {
       b.translate(0, 0.45, 0);
       b.box(1.2, 0.9, 1.0, 0xa37b4a, { p: 2, s: 2.4, g: 0.1, d: 1 });
     } else {
-      for (let k = 0; k < 3; k++) {
-        b.push(); b.translate(k * 0.35 - 0.35, 0.35 + k * 0.1, 0); b.rotZ(Math.PI / 2);
+      for (let k = 0; k < 3; k++) {                        // 0.13 = the pipe's own radius
+        b.push(); b.translate(k * 0.35 - 0.35, 0.13 + k * 0.1, 0); b.rotZ(Math.PI / 2);
         b.cyl(0.13, 0.13, 2.2, 7, 0x7a8288, { p: 5, s: 2, g: 0.5, d: 0.9 }); b.pop();
       }
     }
@@ -299,17 +344,16 @@ function anchorHouse(b, p, rng) {
   // span, to six figures, on every plot and at every height.  Dividing by a
   // rounded-UP 0.6684 keeps the worst case just inside the line — measured
   // 0.7488 m, never 0.7500.  makePlots advances along the road by `width + gap`
-  // with gap in
-  // 1.5..8, so a building may reach at most HALF the smallest gap — 0.75 m —
-  // past its own plot line, or two neighbours at their widest touch.  span was
-  // w, i.e. min(p.w, 19), which measured a worst reach of 12.70 m against a
-  // 9.5 m plot line on a 19x12 plot: +3.20 m into the neighbour, on the
-  // along-the-road axis where they are only 1.5..8 m apart.  Capping span and
-  // not w leaves the shank — and with it the doorway and the portholes — full
-  // size; the arms lose at most 19% of their spread (span/w bottoms out at
-  // 0.807 at p.w = 19, and is 1.0 once p.w reaches 24), which reads as an
-  // anchor with a heavier shank rather than as a smaller house.  Measured
-  // after: worst +0.75 m in x over the whole 12..24 x 12..21 range.
+  // with gap in 1.5..8, so a building may reach at most HALF the smallest gap —
+  // 0.75 m — past its own plot line, or two neighbours at their widest touch.
+  // span was w, i.e. min(p.w, 19), which measured a worst reach of 12.70 m
+  // against a 9.5 m plot line on a 19x12 plot: +3.20 m into the neighbour, on
+  // the along-the-road axis where they are only 1.5..8 m apart.  Capping span
+  // and not w leaves the shank — and with it the doorway and the portholes —
+  // full size; the arms lose at most 19% of their spread (span/w bottoms out at
+  // 0.807 at p.w = 19, and is 1.0 once p.w reaches 24), which reads as an anchor
+  // with a heavier shank rather than as a smaller house.  Measured after: worst
+  // +0.75 m in x over the whole 12..24 x 12..21 range.
   const span = Math.min(w, (p.w * 0.5 + 0.75) / 0.6684);
 
   // shank
@@ -324,9 +368,9 @@ function anchorHouse(b, p, rng) {
     b.push(); b.translate(s * span * 0.5, h * 0.80, 0);
     b.sph(shankR * 0.5, trim, { p: 5, s: 1.4, g: 0.45, d: 0.8 }, 10, 8); b.pop();
   }
-  // ring
+  // shackle ring — upright in the anchor's own plane, so ringFace
   b.push(); b.translate(0, h * 0.95, 0);
-  b.mesh(Prim.torus(shankR * 1.5, shankR * 0.34, 8, 18), trim, { p: 5, s: 1.2, g: 0.5, d: 0.85 });
+  b.ringFace(shankR * 1.5, shankR * 0.34, trim, { p: 5, s: 1.2, g: 0.5, d: 0.85 }, 8, 18);
   b.pop();
   // Curved arms + flukes.
   //
@@ -421,14 +465,18 @@ function coralTube(b, p, rng) {
     }
     y += fh; r = rt;
   }
-  // knobbly coral crown
-  const knobs = rng.int(3, 6);
+  // knobbly coral crown.  Each knob is remembered so the roof clutter knows the
+  // drum top is already occupied — measured, 3 to 6 spheres of 0.22..0.45 r
+  // within 0.6 r of the axis leave no 1.15 m-clear spot on 85 of 105 tops.
+  const knobs = rng.int(3, 6), crown = [];
   for (let i = 0; i < knobs; i++) {
     const a = rng.range(0, TAU), rr = rng.range(0, r * 0.6);
+    const ky = rng.range(0.2, 1.4), kr = rng.range(r * 0.22, r * 0.45);
     b.push();
-    b.translate(Math.sin(a) * rr, y + rng.range(0.2, 1.4), Math.cos(a) * rr);
-    b.sph(rng.range(r * 0.22, r * 0.45), tweak(col, 0.01, 0.1, 0.08), { p: 7, s: 1.4, g: 0.15, d: 1 }, 10, 8);
+    b.translate(Math.sin(a) * rr, y + ky, Math.cos(a) * rr);
+    b.sph(kr, tweak(col, 0.01, 0.1, 0.08), { p: 7, s: 1.4, g: 0.15, d: 1 }, 10, 8);
     b.pop();
+    crown.push({ x: Math.sin(a) * rr, z: Math.cos(a) * rr, r: kr });
   }
   // The doorway used to be placed at `r`, which by this point is the *top*
   // floor's radius after `r = rt` had run once per storey (≈0.55 of the ground
@@ -439,7 +487,11 @@ function coralTube(b, p, rng) {
   const rDoor = lerp(r0, rt0, Math.min(1, (dh * 0.5) / fh0));   // radius at mid-door
   b.push(); b.translate(0, 0, rDoor * 0.99);
   doorArch(b, 2.4, dh, rng.pick([0x7a4a2c, 0x2e5a63, 0x8b3f3f])); b.pop();
-  p.roof = { kind: 'disc', r };      // `r` is the top drum's radius by now
+  // `r` is the top drum's radius by now and `y` its lid — the deck itself.  The
+  // usable radius is the 20-gon's INRADIUS: at the circumradius a prop's corner
+  // sails past the flat of a segment and drops to the storey below (measured,
+  // that put one prop 4.46 m above what was under it).
+  p.roof = { kind: 'disc', r: r * Math.cos(Math.PI / 20), top: y, keepOut: crown };
   return y;
 }
 
@@ -757,13 +809,19 @@ function shopFront(b, p, rng, signMaker) {
   // parapet / cornice
   b.push(); b.translate(0, h + 0.35, 0);
   b.box(w + 0.9, 0.7, d + 0.9, tweak(col, 0, -0.05, 0.14), { p: 0, s: 1, g: 0.15, d: 0.5 }); b.pop();
+  const decks = [];
   if (rng.bool(0.7)) {
     // set-back roof structure with its own coping, not a lid the size of the roof
-    b.push(); b.translate(rng.gauss() * w * 0.12, h + 1.5, rng.gauss() * d * 0.12);
+    const ox = rng.gauss() * w * 0.12, oz = rng.gauss() * d * 0.12;
+    b.push(); b.translate(ox, h + 1.5, oz);
     b.box(w * 0.52, 1.8, d * 0.52, roofC, { p: 3, s: 0.7, g: 0.12, d: 0.9 });
     b.translate(0, 1.05, 0);
     b.box(w * 0.58, 0.3, d * 0.58, trimC, { p: 0, s: 1, g: 0.2, d: 0.5 });
     b.pop();
+    // Its coping is a second, higher deck for the roof clutter — measured on the
+    // footprint of the structure below, not of the coping that overhangs it, so
+    // a prop standing wholly on it is standing wholly on something.
+    decks.push({ x: ox, z: oz, w: w * 0.52, d: d * 0.52, top: h + 2.7 });
   }
 
   // shop window + door
@@ -838,11 +896,22 @@ function shopFront(b, p, rng, signMaker) {
   }
   // awning + sign
   const acc = rng.pick(PALETTE.accent);
-  b.push(); b.translate(0, 4.4, fz + 0.1); awning(b, w * 0.96, 2.0, acc, rng); b.pop();
+  // Awning depth.  At 2.0 m the scalloped hem of the valance measures 2.04 m
+  // past this plot's own street-front line — fine against a boulevard, street or
+  // lane, where makePlots' setback of k.w + k.walk + 1.2 leaves 1.2 m of verge
+  // and then 2.3 to 3.6 m of PAVEMENT before the kerb.  ROAD_KIND.track has
+  // walk = 0, so there the 1.2 m is the whole clearance and the same awning hung
+  // 0.84 m over the carriageway at 4.4 m.  Not a hypothetical: measured over 8
+  // seeds, 8 of 325 track plots drew a shopFront, about one per town.  At 1.1 m
+  // deep the hem measures 1.11 m past the line — 0.09 m of verge to spare.
+  b.push(); b.translate(0, 4.4, fz + 0.1);
+  awning(b, w * 0.96, p.road === 'track' ? 1.1 : 2.0, acc, rng); b.pop();
   // The sign used to go at h*0.78 — with h in [7.5, 12] that is 5.9–9.4, i.e.
   // straight across the upper window rows at 5.8 / 9.0.  It now sits on the
   // parapet, which is always clear of the top row (windows stop at h-1.4).
   if (signMaker) signMaker(b.point(0, h + 0.35, fz + 0.55), b.m, w * 0.78);
+  // the parapet is a solid slab over the whole plan, so the deck is its top face
+  p.roof = { kind: 'rect', w, d, top: h + 0.7, decks };
   return h;
 }
 
@@ -859,6 +928,22 @@ function hullHouse(b, p, rng) {
   // tied to the length rather than taken raw from p.d, because a 12x21 plot
   // would otherwise give a hull wider than it is long (the old caps, 18 beam
   // against 17 length, already did on most plots).
+  //
+  // ALWAYS along the road, though — not along whichever side of the plot is
+  // longer.  makePlots draws width on [12,24] and depth on [12,21], so the plot
+  // is the deeper way round about a third of the time (measured: 64 of the 190
+  // hulls four seeds actually build, 33.7 %), and on those two the two rules
+  // differ.  Measured over those same 190 plots: turning the hull to the plot's
+  // long axis buys 8 % of footprint (215.5 -> 232.8 m2 mean) and costs 0.91 m
+  // of street frontage (17.21 -> 16.30 m mean) — but it also swings the door
+  // and the three portholes onto the hull's tightly-curved END.  A 2.3 m flat
+  // door leaf on a horizontal section with semi-axes F/2 across the frontage
+  // and D/2 into the plot stands off by (D/2)(1.15)^2 / (2(F/2)^2), which
+  // measures 56.2 mm mean and 79 mm worst on the broadside and 85.3 mm mean,
+  // 209 mm worst on the end: 2.6x the gap, on the one elevation the street
+  // sees.  Neither rule overruns the plot (0 of 190 either way), so the tie is
+  // broken on the frontage and the door, and the spare depth stays a back
+  // garden — which is what every round archetype in this file leaves anyway.
   const h = rng.range(8, 12);
   const len = Math.min(p.w, 19);                 // along the road
   const w = Math.min(p.d, len * 0.72);           // beam
@@ -896,12 +981,17 @@ function hullHouse(b, p, rng) {
   // keel ridge, along the long axis
   b.push(); b.translate(0, h + 0.06, 0); b.rotZ(Math.PI / 2);
   b.cyl(0.42, 0.42, len * 0.62, 8, tweak(col, 0, 0, -0.15), { p: 2, s: 2, g: 0.15, d: 1 }); b.pop();
-  // rubbing strakes — same ellipse as the hull, pushed just proud of it
+  // Rubbing strakes — the same ellipse as the hull, pushed just proud of it.
+  // The beam-to-length stretch has to be on the matrix before the ring, which
+  // looks like it rules the helper out, since ringFlat applies its own rotX
+  // AFTER whatever is on the matrix.  It does not: a scale along X commutes
+  // exactly with a rotation about X, so `scale · ringFlat` and
+  // `rotX · scale · torus` are the same matrix.  Measured on this strake, 161
+  // vertices: worst position delta 0.000e+0, worst normal delta 0.000e+0.
   for (let i = 1; i <= 3; i++) {
     const y = (i / 4) * h;
-    b.push(); b.translate(0, y, 0); b.rotX(Math.PI / 2); b.scale(len / w, 1, 1);
-    b.mesh(Prim.torus(w * 0.5 * f(y) * 1.035, 0.18, 6, 22), 0x2f3a42,
-      { p: 5, s: 2, g: 0.5, d: 0.8 });
+    b.push(); b.translate(0, y, 0); b.scale(len / w, 1, 1);
+    b.ringFlat(w * 0.5 * f(y) * 1.035, 0.18, 0x2f3a42, { p: 5, s: 2, g: 0.5, d: 0.8 }, 6, 22);
     b.pop();
   }
   // Door, in the side of the hull — which is the elevation facing the street —
@@ -929,9 +1019,9 @@ function hullHouse(b, p, rng) {
   // ellipse family: rotY alone gives a rim standoff of -0.65 … +0.63 m round a
   // 0.62 m disc, while taking the meridian too gives -0.24 … +0.14 m — which is
   // the ring's own 0.136 m tube thickness plus its 0.06 m of bedding, i.e. the
-  // rim sits ON the hull.  The disc takes the real meridian normal as well as
-  // the azimuth.  For
-  // the ellipse x = A(y) sin th, z = C(y) cos th the normal is
+  // rim sits ON the hull.  The disc therefore takes the real meridian normal as
+  // well as the azimuth.  For the ellipse x = A(y) sin th, z = C(y) cos th the
+  // normal is
   //   (C sin th, -(w*len/4) f f', A cos th),
   // since A and C share the profile f — so the tilt is
   //   beta = atan2(-(w*len/4) f'(y), hypot(C sin th, A cos th) / f)
@@ -972,8 +1062,8 @@ function barrelHouse(b, p, rng) {
   b.mesh(lathe(pts, 22), col, { p: 2, s: 1.5, g: 0.12, d: 1 });
   for (let i = 1; i <= 3; i++) {
     const t = i / 4, rr = r * (0.82 + 0.24 * Math.sin(t * Math.PI));
-    b.push(); b.translate(0, t * h, 0); b.rotX(Math.PI / 2);
-    b.mesh(Prim.torus(rr * 1.02, 0.24, 6, 22), 0x59636b, { p: 5, s: 2, g: 0.55, d: 0.9 });
+    b.push(); b.translate(0, t * h, 0);          // a hoop bands a vertical body: ringFlat
+    b.ringFlat(rr * 1.02, 0.24, 0x59636b, { p: 5, s: 2, g: 0.55, d: 0.9 }, 6, 22);
     b.pop();
   }
   b.push(); b.translate(0, h + 0.25, 0); b.cyl(r * 0.9, r * 0.92, 0.6, 20, tweak(col, 0, 0, -0.08), { p: 2, s: 2, g: 0.1, d: 1 }); b.pop();
@@ -1291,9 +1381,9 @@ function towerCan(b, p, rng) {
   const col = rng.pick([0xb9c3c9, 0xd8c8a8, 0xa8bfd0, 0xcbb0b0]);
   b.push(); b.translate(0, h / 2, 0);
   b.cyl(r, r, h, 20, col, { p: 5, s: 0.7, g: 0.42, d: 0.95 }); b.pop();
-  for (let i = 0; i <= 4; i++) {
-    b.push(); b.translate(0, (i / 4) * h, 0); b.rotX(Math.PI / 2);
-    b.mesh(Prim.torus(r * 1.03, 0.16, 6, 20), tweak(col, 0, 0, -0.2), { p: 5, s: 2, g: 0.5, d: 0.9 }); b.pop();
+  for (let i = 0; i <= 4; i++) {                 // rolling bands: ringFlat, not a raw torus
+    b.push(); b.translate(0, (i / 4) * h, 0);
+    b.ringFlat(r * 1.03, 0.16, tweak(col, 0, 0, -0.2), { p: 5, s: 2, g: 0.5, d: 0.9 }, 6, 20); b.pop();
   }
   b.push(); b.translate(0, h + 0.4, 0); b.cyl(r * 1.06, r * 1.06, 0.8, 20, tweak(col, 0, 0, -0.16), { p: 5, s: 1.4, g: 0.5, d: 0.9 }); b.pop();
   const floors = Math.floor(h / 3.4);
@@ -1304,8 +1394,16 @@ function towerCan(b, p, rng) {
       porthole(b, 0.5); b.pop();
     }
   b.push(); b.translate(0, 0, r * 0.98); doorArch(b, 2.2, 3.5, 0x2e4a56); b.pop();
-  if (rng.bool(0.6)) { b.push(); b.translate(0, h + 1.2, 0); chimneyPipe(b, 0.3, 3.2, 0x8a9298); b.pop(); }
-  p.roof = { kind: 'disc', r };      // straight drum, so the lid radius is r
+  const flue = rng.bool(0.6);
+  if (flue) { b.push(); b.translate(0, h + 1.2, 0); chimneyPipe(b, 0.3, 3.2, 0x8a9298); b.pop(); }
+  // The deck is the LID, r * 1.06 across (times the 20-gon's inradius factor,
+  // or a prop's corner overhangs the flat of a segment) and 0.8 proud of the
+  // drum.  The flue is the one thing already standing on it: 0.3 m of pipe plus
+  // its 0.066 m cap ring.
+  p.roof = {
+    kind: 'disc', r: r * 1.06 * Math.cos(Math.PI / 20), top: h + 0.8,
+    keepOut: flue ? [{ x: 0, z: 0, r: 0.45 }] : [],
+  };
   return h;
 }
 
@@ -1436,9 +1534,18 @@ function shellPagoda(b, p, rng) {
 /* ------------------------------ dressing ---------------------------------- */
 
 function dressPlot(b, p, rng, height) {
+  // How much ground there is past the plot's own front line before the
+  // carriageway.  makePlots sets setback = k.w + k.walk + 1.2, so the line
+  // stands 1.2 m back from the pavement — and ROAD_KIND.track has walk = 0, so
+  // on a track that 1.2 m is all of it.  Measured, the dressing was the worst
+  // offender of anything on a track plot: a bin at p.d/2 + 2.4 with a 0.6 m
+  // radius reached 3.00 m past the line and a crate 3.14 m, i.e. 1.94 m into
+  // the roadway, on all ~40 track plots a town lays rather than on the ~1 that
+  // draws a shopFront.  Every street-edge piece is now held inside `room`.
+  const room = p.road === 'track' ? 1.2 : 3.5;
   // low garden wall / picket fence along the street edge
   if (rng.bool(0.35)) {
-    const w = p.w * 0.9, z = p.d / 2 + 1.4;
+    const w = p.w * 0.9, z = p.d / 2 + Math.min(1.4, room - 0.1);
     const n = Math.floor(w / 1.1);
     const c = rng.pick([0xfdf6e6, 0xd8c8a8, 0x8fd3c7]);
     for (let i = 0; i <= n; i++) {
@@ -1450,7 +1557,7 @@ function dressPlot(b, p, rng, height) {
   }
   // mailbox
   if (rng.bool(0.4)) {
-    const x = p.w * 0.36, z = p.d / 2 + 1.6;
+    const x = p.w * 0.36, z = p.d / 2 + Math.min(1.6, room - 0.3);
     b.push(); b.translate(x, 0.7, z);
     b.box(0.14, 1.4, 0.14, 0x7a5a3a, { p: 2, s: 3, g: 0.1, d: 0.8 });
     b.translate(0, 0.9, 0); b.rotZ(Math.PI / 2);
@@ -1460,7 +1567,8 @@ function dressPlot(b, p, rng, height) {
   // rubbish bin / crate / barrel clutter
   const clutter = rng.int(0, 2);
   for (let i = 0; i < clutter; i++) {
-    const x = rng.range(-p.w * 0.42, p.w * 0.42), z = p.d / 2 + rng.range(0.8, 2.4);
+    const x = rng.range(-p.w * 0.42, p.w * 0.42);
+    const z = p.d / 2 + Math.min(rng.range(0.8, 2.4), room - 0.75);   // 0.75: the crate's half-diagonal
     b.push(); b.translate(x, 0, z); b.rotY(rng.range(0, TAU));
     if (rng.bool(0.5)) {
       b.translate(0, 0.6, 0); b.cyl(0.55, 0.48, 1.2, 12, 0x5f6d74, { p: 5, s: 1.6, g: 0.4, d: 0.9 });
@@ -1502,13 +1610,13 @@ export function buildPlot(b, plot, rng, signMaker) {
   b.translate(plot.x, plot.y - 0.15, plot.z);
   b.rotY(plot.angle);
   dressPlot(b, plot, rng, h);
-  // flat-topped archetypes get something on the roof
-  if ((fn === shopFront || fn === towerCan || fn === coralTube) && rng.bool(0.7)) {
+  // An archetype that declared a roof deck is one that can carry clutter, so the
+  // list of three names this used to test is now the declaration itself.
+  if (plot.roof && rng.bool(0.7)) {
     b.identity();
     b.translate(plot.x, plot.y - 0.15, plot.z);
     b.rotY(plot.angle);
-    roofClutter(b, plot.roof || { kind: 'rect', w: Math.min(plot.w, 18), d: Math.min(plot.d, 16) },
-      h + 0.9, rng);
+    roofClutter(b, plot.roof, rng);
   }
   plot.height = h;
   return h;
