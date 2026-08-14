@@ -1,15 +1,56 @@
-# Bikini Bottom — procedural, on the GPU
+<div align="center">
 
-A whole cartoon town on the seabed, generated from a seed string and rendered with a
-custom cel-shading pipeline. No modelling package, no texture files, no build step,
-no npm dependencies. Three.js is vendored as a single file; everything else — the
-noise, the geometry, the shaders, the traffic, the characters — is written from
-scratch in this repository.
+# 🍍 Bikini Bottom
 
-**[▶ Open the live build](https://winchxyz.github.io/bikini-bottom/)** · needs a
-browser with WebGL 2 (Chrome, Edge, Firefox, Safari 15+).
+### A whole cartoon town on the seabed — grown from a seed string, drawn on the GPU
 
-![The town from above](docs/screenshots/town.png)
+*No modelling package. No texture files. No build step. No dependencies but a vendored Three.js.*
+
+<br>
+
+[![Open the live build](https://img.shields.io/badge/▶%20%20open%20the%20live%20build-0AA5C4?style=for-the-badge&labelColor=094F63)](https://winchxyz.github.io/bikini-bottom/)
+
+<br>
+
+![Three.js r169](https://img.shields.io/badge/three.js-r169-F2C94C?style=flat-square&labelColor=2b2b2b)
+![WebGL 2](https://img.shields.io/badge/WebGL-2.0-0AA5C4?style=flat-square&labelColor=2b2b2b)
+![GLSL ES 3.00](https://img.shields.io/badge/GLSL%20ES-3.00-7ED6A5?style=flat-square&labelColor=2b2b2b)
+![npm dependencies: 0](https://img.shields.io/badge/npm%20dependencies-0-4CAF50?style=flat-square&labelColor=2b2b2b)
+![build step: none](https://img.shields.io/badge/build%20step-none-4CAF50?style=flat-square&labelColor=2b2b2b)
+![65 draw calls](https://img.shields.io/badge/draw%20calls-65-E88B4B?style=flat-square&labelColor=2b2b2b)
+![180 fps](https://img.shields.io/badge/1080p-180%20fps-E86B6B?style=flat-square&labelColor=2b2b2b)
+
+<br>
+
+<img src="docs/screenshots/town.png" alt="The town from above" width="100%">
+
+<br>
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/conch-street.png" alt="Conch Street"><br><sub><b>Conch Street</b> — 124, 122 and 120 in address order</sub></td>
+<td width="50%"><img src="docs/screenshots/street.png" alt="Downtown"><br><sub><b>Downtown</b> — boatmobiles keeping right</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/jellyfish-fields.png" alt="Jellyfish Fields"><br><sub><b>Jellyfish Fields</b> — open country, no suburbs</sub></td>
+<td width="50%"><img src="docs/screenshots/rock-bottom.png" alt="Rock Bottom"><br><sub><b>Rock Bottom</b> — a town on the floor of a trench</sub></td>
+</tr>
+</table>
+
+</div>
+
+<br>
+
+Every rock, road, house, fish and jellyfish in those pictures was computed from one
+string. Change the seed and you get a different but equally coherent town. The
+geometry is generated at load time, the textures are computed in the fragment shader
+from world-space coordinates, and the whole city merges into a handful of draw calls.
+
+Three.js supplies the WebGL context, the scene graph and the vector maths. Everything
+else — the noise, the geometry batcher, the cel shading, the ink outlines, the water,
+the traffic AI, the characters — is written from scratch in this repository.
+
+Needs a browser with WebGL 2: Chrome, Edge, Firefox, or Safari 15+.
 
 ---
 
