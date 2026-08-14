@@ -2069,10 +2069,17 @@ export function buildLandmarks(b, world, city, rng, ctx) {
       for (const o of [OUT - 12, OUT + 6, OUT + 24]) {
         world.reserve(p.x + p.dx * k * 18 - px * o, p.z + p.dz * k * 18 - pz * o, 16, 'row');
       }
+    // Order along the street, seen from the road: Patrick 120, Squidward 122,
+    // SpongeBob 124.  Measured rather than eyeballed — the houses stand 19 m off
+    // the centreline on the side (0.849, -0.528), so a viewer across the road
+    // has the street tangent running right-to-left across the frame, which means
+    // increasing `off` reads LEFT to right.  Patrick therefore takes the most
+    // negative offset.  With the previous order the row read
+    // SpongeBob -> Squidward -> Patrick from the street, i.e. mirrored.
     const row = [
-      { fn: pineappleHouse, off: -GAP, r: 13 },
+      { fn: patrickRock, off: -GAP, r: 12 },
       { fn: moaiHouse, off: 0, r: 13 },
-      { fn: patrickRock, off: GAP, r: 12 },
+      { fn: pineappleHouse, off: GAP, r: 13 },
     ];
     for (const h of row) {
       const x = p.x + p.dx * h.off - px * OUT;

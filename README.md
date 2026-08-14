@@ -31,7 +31,7 @@ No dependencies but a single vendored Three.js.</i></p>
 
 <table>
 <tr>
-<td width="50%"><img src="docs/screenshots/conch-street.png" alt="Conch Street"><br><sub><b>Conch Street</b> — 124, 122 and 120 in address order</sub></td>
+<td width="50%"><img src="docs/screenshots/conch-street.png" alt="Conch Street"><br><sub><b>Conch Street</b> — 120, 122 and 124, left to right from the road</sub></td>
 <td width="50%"><img src="docs/screenshots/street.png" alt="Downtown"><br><sub><b>Downtown</b> — boatmobiles keeping right</sub></td>
 </tr>
 <tr>
@@ -139,9 +139,14 @@ The geography follows what the show actually establishes, not invention.
 
 - **Conch Street is the spine.** One road running from downtown out to the outskirts,
   with everything the show puts on it placed along it by parameter: the Reef Cinema,
-  then the Krusty Krab with the Chum Bucket directly opposite, then Residents' Row —
-  124, 122 and 120 side by side in address order, facing the same stretch of road,
-  the way the establishing shot frames them.
+  then the Krusty Krab with the Chum Bucket directly opposite, then Residents' Row.
+  Seen from the road the three run 120, 122, 124 left to right — Patrick's rock,
+  Squidward's moai, SpongeBob's pineapple — side by side on one straight tangent,
+  all facing the same stretch of street, the way the establishing shot frames them.
+  Which way round that reads is not a matter of taste: the houses stand 19 m off the
+  centreline on the side (0.849, −0.528), so for a viewer across the road the street
+  tangent runs right to left across the frame, and the offsets have to be ordered
+  against it.
 - **Rock Bottom** is a separate town on the floor of a deep trench *below* Bikini
   Bottom, reached past Jellyfish Fields down the Trench of Advanced Darkness. The
   road hairpins down the trench wall in switchbacks. Down there the sunlight is gone,
